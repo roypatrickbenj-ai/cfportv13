@@ -1,0 +1,35 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the project
+        run: |
+          if [ ! -f settings.gradle ]; then
+            zip=$(ls -t *.zip 2>/dev/null | sort -V | tail -n 1)
+            if [ -n "$zip" ]; then echo "Unzipping $zip"; unzip -q -o "$zip" -d unzipped; fi
+          fi
+          file=$(find . -name settings.gradle -printf '%d %p\n' | sort -n | head -n 1 | cut -d' ' -f2-)
+          if [ -z "$file" ]; then
+            echo "::error::settings.gradle not found. Upload the project files or the project .zip."
+            ls -la
+            exit 1
+          fi
+          echo "PROJECT=$(dirname "$file")" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+      - name: Build
+        run: gradle -p "$PROJECT" --no-daemon --stacktrace assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CFPortTool-apk
+          path: ${{ env.PROJECT }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
